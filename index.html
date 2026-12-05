@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="sv" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0a0d12">
+  <meta name="description" content="Värkklocka som säger till när det är dags att ta lustgasmasken.">
+  <title>Värkklocka</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Värkklocka">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    // Sätt ljust tema direkt om det är valt, så att skärmen inte blinkar.
+    try {
+      var saved = JSON.parse(localStorage.getItem('varkklocka.v1') || 'null');
+      if (saved && saved.theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    } catch (e) {}
+  </script>
+</head>
+<body data-mode="idle" data-view="main">
+  <div id="app">
+    <div id="test-banner" class="banner banner-test" hidden>
+      <p>TESTLÄGE · låtsasvärkar · tiden går 10× fortare</p>
+      <button type="button" id="test-exit">Avsluta</button>
+    </div>
+    <div id="update-banner" class="banner banner-info" role="status" hidden>
+      <p>En ny version är installerad.</p>
+      <button type="button" id="update-reload">Ladda om</button>
+    </div>
+    <div id="save-error" class="banner banner-error" role="alert" hidden>
+      <p>Kunde inte spara i telefonen. Loggen finns bara kvar så länge appen är öppen.</p>
+    </div>
+
+    <header class="topbar">
+      <h1>Värkklocka</h1>
+      <nav aria-label="Meny">
+        <button type="button" class="pill" id="open-log">Logg</button>
+        <button type="button" class="pill" id="open-settings">Inställningar</button>
+      </nav>
+    </header>
+
+    <!-- Huvudskärmen: innehållet styrs av getStatus() i calc.js -->
+    <main id="view-main" class="view-main">
+      <section class="status">
+        <p id="st-eyebrow" class="eyebrow" hidden></p>
+        <p id="st-time" class="big-time" hidden></p>
+        <p id="st-headline" class="headline" aria-live="polite" hidden></p>
+        <p id="st-sub" class="sub" hidden></p>
+        <p id="st-sub2" class="sub2" hidden></p>
+      </section>
+      <button type="button" id="sound-hint" class="sound-hint" hidden>Ljudet är av – tryck för att slå på</button>
+      <p id="st-facts" class="facts" hidden></p>
+      <div class="actions">
+        <button type="button" id="main-btn" class="big-btn">Värken börjar</button>
+        <button type="button" id="undo-btn" class="link-btn is-hidden" disabled>Ångra</button>
+      </div>
+    </main>
+
+    <!-- Logg -->
+    <section id="view-log" class="sheet" aria-labelledby="log-title" hidden>
+      <header class="sheet-head">
+        <button type="button" class="back" data-back>‹ Tillbaka</button>
+        <h2 id="log-title">Logg</h2>
+      </header>
+      <div class="sheet-body">
+        <div class="card">
+          <h3>Senaste 60 minuterna</h3>
+          <pre id="sum-text" class="summary-text"></pre>
+          <button type="button" id="copy-summary" class="btn primary block">Kopiera sammanfattning</button>
+          <p class="hint">Att läsa upp när du ringer förlossningen.</p>
+        </div>
+        <div class="row">
+          <button type="button" id="log-undo" class="btn">Ångra senaste</button>
+          <button type="button" id="log-clear" class="btn danger">Rensa allt</button>
+        </div>
+        <p id="log-hint" class="hint">Tryck på en värk för att ändra eller ta bort den.</p>
+        <ol id="log-list" class="log-list"></ol>
+        <p id="log-empty" class="hint">Inga värkar ännu.</p>
+      </div>
+    </section>
+
+    <!-- Inställningar -->
+    <section id="view-settings" class="sheet" aria-labelledby="settings-title" hidden>
+      <header class="sheet-head">
+        <button type="button" class="back" data-back>‹ Tillbaka</button>
+        <h2 id="settings-title">Inställningar</h2>
+      </header>
+      <div class="sheet-body">
+        <div class="card">
+          <label for="lead" class="card-title">Förvarning: <output id="lead-out" for="lead">30 s</output></label>
+          <input type="range" id="lead" min="0" max="60" step="5" value="30">
+          <p class="hint">Så långt före väntad värk visas ”Ta masken nu”. Lustgasen behöver några sekunder för att börja verka.</p>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Ljud, vibration och skärm</h3>
+          <ul class="status-list">
+            <li><span>Ljud</span><strong id="cap-audio">–</strong></li>
+            <li><span>Vibration</span><strong id="cap-vibrate">–</strong></li>
+            <li><span>Skärmen hålls tänd</span><strong id="cap-wake">–</strong></li>
+          </ul>
+          <button type="button" id="test-alert" class="btn block">Testa varningen</button>
+          <p class="hint">Varningen spelar ett kort ljud och vibrerar en gång per värk. På iPhone hörs ljudet bara när ljudlöst läge är avstängt och volymen är uppe. iPhone kan inte vibrera från en webbapp.</p>
+          <p id="wake-advice" class="hint warn-text" hidden>Skärmen kan slockna. Stäng av automatisk skärmlåsning under förlossningen och ha laddaren i.</p>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title" id="theme-title">Tema</h3>
+          <div class="segmented" role="radiogroup" aria-labelledby="theme-title">
+            <label><input type="radio" name="theme" value="dark"><span>Mörkt</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Ljust</span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Installera och offline</h3>
+          <p id="offline-status" class="status-line">Förbereder offline …</p>
+          <p id="install-done" class="status-line is-ok" hidden>Appen är installerad på hemskärmen.</p>
+          <button type="button" id="install-btn" class="btn primary block" hidden>Installera appen</button>
+          <div id="install-help">
+            <p data-platform="ios">På iPhone: öppna sidan i Safari, tryck på Dela-knappen och välj ”Lägg till på hemskärmen”.</p>
+            <p data-platform="android">På Android: öppna Chrome-menyn ⋮ och välj ”Installera app” eller ”Lägg till på startskärmen”.</p>
+            <p class="hint">Installera i god tid före förlossningen. På iPhone har hemskärmsappen en egen logg, skild från Safari, så använd samma ställe hela tiden.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Testläge</h3>
+          <p>Öva i förväg med låtsasvärkar. Tiden går 10× fortare, så även förvarningen blir 10× kortare. Den riktiga loggen påverkas inte och testdata sparas inte.</p>
+          <button type="button" id="test-toggle" class="btn block">Starta testläge</button>
+          <p id="test-blocked" class="hint warn-text" hidden>En riktig värk pågår. Tryck ”Värken slutar” först.</p>
+        </div>
+
+        <div class="card">
+          <h3 class="card-title">Om varningen</h3>
+          <p>Varningen fungerar bara när appen är öppen och skärmen är tänd. En webbapp kan inte larma pålitligt i bakgrunden eller när telefonen är låst.</p>
+          <ul class="tips">
+            <li>Ha appen öppen och skärmen tänd. Appen håller skärmen tänd där telefonen tillåter det.</li>
+            <li>Ha gärna laddaren i.</li>
+            <li>Ta masken vid första känningen om nedräkningen inte syns.</li>
+          </ul>
+        </div>
+
+        <p class="hint center">Ett hjälpmedel, inte medicinsk rådgivning. Följ barnmorskans råd.</p>
+      </div>
+    </section>
+
+    <footer class="footnote">
+      <p id="wake-warning" class="wake-warning" hidden>Skärmen hålls inte tänd automatiskt här – stäng av automatisk skärmlåsning.</p>
+      <p>Varnar bara när appen är öppen och skärmen är tänd.</p>
+      <p>Ett hjälpmedel, inte medicinsk rådgivning. Följ barnmorskans råd.</p>
+    </footer>
+  </div>
+
+  <div id="modal" class="modal" hidden>
+    <div id="modal-panel" class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
+  </div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <noscript><p class="noscript">Värkklockan behöver JavaScript.</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

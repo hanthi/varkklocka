@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Editorer och lokala verktygsinställningar
+.claude/
+.vscode/
+.idea/
+
+# Node (projektet har inga beroenden, men ifall)
+node_modules/
+npm-debug.log*
